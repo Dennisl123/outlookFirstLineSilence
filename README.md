@@ -6,12 +6,12 @@ The add-on also preserves Outlook Send/Receive progress announcements while the 
 
 ## Requirements
 
-- NVDA 2026.1 or later (tested with NVDA 2026.2)
+- NVDA 2026.1.0 or later (tested with stable NVDA 2026.1.1)
 - Microsoft Outlook, including supported Outlook message-inspector windows
 
 ## Install
 
-1. Download `outlookFirstLineSilence-1.0.3.nvda-addon` from the repository.
+1. Download the current `outlookFirstLineSilence-1.0.15.nvda-addon` package.
 2. Open the downloaded file, approve installation in NVDA, and restart NVDA when prompted.
 
 ## What it changes
@@ -24,9 +24,19 @@ When an Outlook message inspector opens, the add-on briefly blocks only NVDA's a
 
 Pressing a key ends any short remaining suppression window immediately. Reading commands, navigation, and other normal Outlook speech are not intended to be muted.
 
+Version 1.0.7 also suppresses the standalone “dialog” announcement when an Outlook message opens.
+
+Version 1.0.10 uses Mute Browse Mode 3.6.57's link-line implementation without altering its setting behavior. When **Links are on their own line** is enabled, a link (and similar controls such as buttons) occupies its own arrow-key line, with the text before and after it on separate lines.
+
+Version 1.0.11 uses Mute Browse Mode's reply-editor speech filter to remove the “left aligned” formatting announcement. It also uses Mute Browse Mode's bounded draft-prompt handling, which speaks the Save/Keep-draft question once and then lets button changes speak normally.
+
+Version 1.0.14 keeps links and surrounding text separate at the beginning or end of a Word-rendered Outlook message. At that boundary, Up or Down Arrow re-announces the current logical segment instead of falling back to NVDA's complete inline line.
+
 ## Options and customization
 
-There are no user-facing settings or gesture assignments in version 1.0.3. Install the add-on to enable it; disable or remove it in NVDA's Add-on Store to turn it off.
+Open NVDA's Settings, select **Outlook First Line Silence**, and enable **Links are on their own line**. It affects Outlook message reading only. With the option enabled, Up and Down Arrow stop on each link/control separately instead of reading it as part of the surrounding line. It does not change browser layout or other applications.
+
+If NVDA's Browse Mode setting **Use screen layout (when supported)** is off, NVDA already separates controls into their own lines globally, so this option has no additional effect in Outlook's web-rendered messages.
 
 For developers, the two timing constants at the top of `globalPlugins/outlookFirstLineSilence/__init__.py` control the internal, short-lived suppression gate:
 
@@ -44,3 +54,9 @@ Changing these values changes how long automatic opening speech may be blocked a
 ## Credits
 
 The implementation was derived from the verified document-entry and Outlook progress behavior in Mute Browse Mode 3.6.57 by Josh Kennedy.
+
+Maintained by Dennis Long <dennisl@fastmail.com>.
+
+Source: https://github.com/Dennisl123/outlookFirstLineSilence
+
+Licensed under the GNU General Public License version 2.
