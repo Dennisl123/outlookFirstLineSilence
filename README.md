@@ -1,6 +1,6 @@
 # Outlook First Line Silence
 
-An NVDA add-on that keeps Outlook message opening quiet. When you open an Outlook message, it suppresses the automatic inspector title, dialog/document container announcement, and initial line of the message. It leaves normal Outlook navigation and user-requested speech alone.
+An NVDA add-on that keeps Outlook message opening quiet. When you open an Outlook message, it suppresses the automatic inspector title, dialog/document container announcement, and initial line of the message. When focus enters an editable message body, it announces, “You are now in the message body, type a message.” It leaves normal Outlook navigation and user-requested speech alone.
 
 The add-on also preserves Outlook Send/Receive progress announcements while the message-opening speech is being suppressed.
 
@@ -11,7 +11,7 @@ The add-on also preserves Outlook Send/Receive progress announcements while the 
 
 ## Install
 
-1. Download the current `outlookFirstLineSilence-1.0.15.nvda-addon` package.
+1. Download the current `outlookFirstLineSilence-1.0.17.nvda-addon` package.
 2. Open the downloaded file, approve installation in NVDA, and restart NVDA when prompted.
 
 ## What it changes
@@ -31,6 +31,8 @@ Version 1.0.10 uses Mute Browse Mode 3.6.57's link-line implementation without a
 Version 1.0.11 uses Mute Browse Mode's reply-editor speech filter to remove the “left aligned” formatting announcement. It also uses Mute Browse Mode's bounded draft-prompt handling, which speaks the Save/Keep-draft question once and then lets button changes speak normally.
 
 Version 1.0.14 keeps links and surrounding text separate at the beginning or end of a Word-rendered Outlook message. At that boundary, Up or Down Arrow re-announces the current logical segment instead of falling back to NVDA's complete inline line.
+
+Version 1.0.17 announces when focus enters an editable Outlook message body. It also recognizes classic Outlook (`outlook`), new Outlook (`olk` and Outlook-owned WebView content), and the Windows Mail/Calendar-era names `commsapps`, `hxoutlook`, and `hxmail`. It deliberately preserves NVDA's built-in Outlook app modules.
 
 ## Options and customization
 
