@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Outlook First Line Silence 1.0.15
+# Outlook First Line Silence 1.0.17
 # Extracted from the verified document-entry behavior of Mute Browse Mode 3.6.57.
 # Maintained by Dennis Long <dennisl@fastmail.com>.
 # Licensed under the GNU General Public License version 2.
@@ -22,6 +22,7 @@ import scriptHandler
 import speech
 import speech.speech
 import textInfos
+import ui
 import virtualBuffers
 import winUser
 import wx
@@ -37,6 +38,7 @@ except Exception:
 _OUTLOOK_APP_NAMES = frozenset((
     "outlook",
     "olk",
+    "commsapps",
     "hxoutlook",
     "hxmail",
     "msoutlook",
@@ -44,6 +46,12 @@ _OUTLOOK_APP_NAMES = frozenset((
 _OUTLOOK_WINDOW_CLASSES = frozenset((
     "rctrl_renwnd32",
     "Outlook Host",
+))
+_OUTLOOK_EMBEDDED_HOST_APP_NAMES = frozenset((
+    "applicationframehost",
+    "msedgewebview2",
+    "webviewhost",
+    "wwahost",
 ))
 
 # These values are copied from muteBrowseMode 3.6.57's bounded document gate.
@@ -219,6 +227,30 @@ def _isOutlook(obj):
     return obj is not None and _appNameOf(obj) in _OUTLOOK_APP_NAMES
 
 
+def _isOutlookObjectLineage(obj):
+    """Recognize Outlook itself and UI hosted in an Outlook accessible-object tree."""
+    if _isOutlook(obj):
+        return True
+    if _appNameOf(obj) not in _OUTLOOK_EMBEDDED_HOST_APP_NAMES:
+        return False
+    candidate = obj
+    seen = set()
+    for _depth in range(32):
+        if candidate is None:
+            return False
+        identity = id(candidate)
+        if identity in seen:
+            return False
+        seen.add(identity)
+        if _isOutlook(candidate):
+            return True
+        try:
+            candidate = candidate.parent
+        except Exception:
+            return False
+    return False
+
+
 def _windowClassOf(obj):
     try:
         return getattr(obj, "windowClassName", "") or ""
@@ -256,22 +288,79 @@ def _appNameOfProcess(processID):
 
 
 def _isInOutlookWindow(obj):
-    """Exact Outlook-window test used by muteBrowseMode 3.6.57."""
-    if _isOutlook(obj):
+    """Recognize classic, Store-era, and new Outlook-hosted windows."""
+    if _isOutlookObjectLineage(obj):
         return True
     root = _rootWindowOf(obj)
     if not root:
         return False
+    windows = [root]
     try:
-        if winUser.getClassName(root) in _OUTLOOK_WINDOW_CLASSES:
-            return True
-        processID = winUser.getWindowThreadProcessID(root)[0]
+        rootOwner = winUser.getAncestor(root, getattr(winUser, "GA_ROOTOWNER", 3)) or 0
+        if rootOwner and rootOwner != root:
+            windows.append(rootOwner)
     except Exception:
-        log.debugWarning("Outlook First Line Silence: could not inspect top-level window", exc_info=True)
+        pass
+    for window in windows:
+        try:
+            if winUser.getClassName(window) in _OUTLOOK_WINDOW_CLASSES:
+                return True
+            processID = winUser.getWindowThreadProcessID(window)[0]
+        except Exception:
+            log.debugWarning("Outlook First Line Silence: could not inspect top-level window", exc_info=True)
+            continue
+        if processID and _appNameOfProcess(processID) in _OUTLOOK_APP_NAMES:
+            return True
+    return False
+
+
+# Exact editable-message-body identification from Mute Browse Mode 3.6.57.
+_OUTLOOK_BODY_WINDOW_CLASSES = frozenset(("_WwG",))
+_PLAIN_TEXT_BODY_CLASS = "RichEdit20W"
+_PLAIN_TEXT_BODY_CONTROL_ID = 8224
+_BODY_NAMES = frozenset(("message", "message body"))
+_BODY_ROLES = _members(controlTypes.Role, ("DOCUMENT", "EDITABLETEXT"))
+_STATE_READONLY = getattr(controlTypes.State, "READONLY", None)
+_STATE_UNAVAILABLE = getattr(controlTypes.State, "UNAVAILABLE", None)
+_STATE_MULTILINE = getattr(controlTypes.State, "MULTILINE", None)
+
+
+def _hasState(states, state):
+    return state is not None and state in states
+
+
+def _isOutlookMessageBody(obj):
+    if not _isInOutlookWindow(obj):
         return False
-    if not processID or processID == _processIDOf(obj):
+    if getattr(obj, "role", None) not in _BODY_ROLES:
         return False
-    return _appNameOfProcess(processID) in _OUTLOOK_APP_NAMES
+    try:
+        states = set(obj.states or ())
+    except Exception:
+        states = set()
+    if _hasState(states, _STATE_READONLY) or _hasState(states, _STATE_UNAVAILABLE):
+        return False
+
+    windowClass = _windowClassOf(obj)
+    viewer = getattr(obj, "isReadonlyViewer", None)
+    if viewer is not None:
+        return not viewer and windowClass in _OUTLOOK_BODY_WINDOW_CLASSES
+    if windowClass in _OUTLOOK_BODY_WINDOW_CLASSES:
+        return True
+    if (
+        windowClass == _PLAIN_TEXT_BODY_CLASS
+        and getattr(obj, "windowControlID", None) == _PLAIN_TEXT_BODY_CONTROL_ID
+    ):
+        return True
+    if not _hasState(states, _STATE_MULTILINE):
+        return False
+    return (getattr(obj, "name", "") or "").strip().lower() in _BODY_NAMES
+
+
+def _announceMessageBody():
+    # Translators: Announced when focus reaches the editable message body in Outlook.
+    with _ownSpeech():
+        ui.message(_("You are now in the message body, type a message."))
 
 
 # This is the Outlook-only counterpart of NVDA's "Use screen layout" behavior.
@@ -961,6 +1050,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def __init__(self):
         global _gestureHandlerRegistered
         super().__init__()
+        self._lastBodyWindow = None
         try:
             # Same synthesizer funnel used by muteBrowseMode 3.6.57.
             wrappedSpeak = _makeSpeakWrapper(speech.speech.speak)
@@ -1015,7 +1105,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             inputCore.decide_executeGesture.register(_onGesture)
             _gestureHandlerRegistered = True
             log.info(
-                "Outlook First Line Silence 1.0.15 loaded; links on their own line: %s"
+                "Outlook First Line Silence 1.0.17 loaded; links on their own line: %s"
                 % getLinksOnOwnLine()
             )
         except Exception:
@@ -1061,10 +1151,29 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             finally:
                 _exitDocumentCall()
                 _openGate(_TRAILING_GATE)
+            self._reportMessageBody(obj)
             return
         if _handleOutlookDraftPrompt(obj, nextHandler):
             return
         nextHandler()
+        self._reportMessageBody(obj)
+
+    def _reportMessageBody(self, obj):
+        """Announce entry into an editable Outlook message body once per focus entry."""
+        try:
+            if not _isOutlookMessageBody(obj):
+                self._lastBodyWindow = None
+                return
+            window = getattr(obj, "windowHandle", None)
+            if window is not None and window == self._lastBodyWindow:
+                return
+            self._lastBodyWindow = window
+            _announceMessageBody()
+        except Exception:
+            log.error(
+                "Outlook First Line Silence: could not announce the message body",
+                exc_info=True,
+            )
 
     def terminate(self):
         global _gestureHandlerRegistered
