@@ -11,7 +11,7 @@ The add-on also preserves Outlook Send/Receive progress announcements while the 
 
 ## Install
 
-1. Download the current `outlookFirstLineSilence-1.0.17.nvda-addon` package.
+1. Download the current `outlookFirstLineSilence-1.0.18.nvda-addon` package.
 2. Open the downloaded file, approve installation in NVDA, and restart NVDA when prompted.
 
 ## What it changes
@@ -33,6 +33,8 @@ Version 1.0.11 uses Mute Browse Mode's reply-editor speech filter to remove the 
 Version 1.0.14 keeps links and surrounding text separate at the beginning or end of a Word-rendered Outlook message. At that boundary, Up or Down Arrow re-announces the current logical segment instead of falling back to NVDA's complete inline line.
 
 Version 1.0.17 announces when focus enters an editable Outlook message body. It also recognizes classic Outlook (`outlook`), new Outlook (`olk` and Outlook-owned WebView content), and the Windows Mail/Calendar-era names `commsapps`, `hxoutlook`, and `hxmail`. It deliberately preserves NVDA's built-in Outlook app modules.
+
+Version 1.0.18 prevents repeated freezes if Outlook's Word RPC server becomes unavailable during link-line navigation. The failed Up or Down Arrow gesture and subsequent line movement in that document use native arrow keys without making another blocking COM request. Opening another message creates a new document and restores link-line navigation automatically.
 
 ## Options and customization
 
