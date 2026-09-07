@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Outlook First Line Silence 1.0.17
+# Outlook First Line Silence 1.0.18
 # Extracted from the verified document-entry behavior of Mute Browse Mode 3.6.57.
 # Maintained by Dennis Long <dennisl@fastmail.com>.
 # Licensed under the GNU General Public License version 2.
@@ -66,6 +66,16 @@ _gestureHandlerRegistered = False
 _messageOpeningUntil = 0.0
 _savePromptKey = None
 _savePromptUntil = 0.0
+
+# Word's COM server can disappear while Outlook changes or closes a message.
+# Retrying CursorManager repeats the same blocking RPC call, so use native arrow
+# movement for the remainder of that disconnected document's lifetime.
+_RECOVERABLE_WORD_RPC_HRESULTS = frozenset((
+    -2147023174,  # 0x800706BA: RPC_S_SERVER_UNAVAILABLE
+    -2147023170,  # 0x800706BE: RPC_S_CALL_FAILED
+    -2147023169,  # 0x800706BF: RPC_S_CALL_FAILED_DNE
+    -2147417848,  # 0x80010108: RPC_E_DISCONNECTED
+))
 
 # Mute Browse Mode 3.6.57 uses this bounded window to own one Outlook draft prompt,
 # even when Outlook emits more than one focus event for the same dialog arrival.
@@ -572,6 +582,30 @@ def _walkSegment(treeInterceptor, gesture, direction):
     return True
 
 
+def _isRecoverableWordRpcError(error):
+    """Return whether *error* means Outlook's Word RPC server disconnected."""
+    hresult = getattr(error, "hresult", None)
+    if hresult is None:
+        args = getattr(error, "args", ())
+        if args:
+            hresult = args[0]
+    try:
+        hresult = int(hresult)
+    except (TypeError, ValueError):
+        return False
+    if hresult > 0x7FFFFFFF:
+        hresult -= 0x100000000
+    return hresult in _RECOVERABLE_WORD_RPC_HRESULTS
+
+
+def _sendNativeLineGesture(gesture):
+    """Move in Word without another TextInfo/COM request."""
+    try:
+        return gesture.send()
+    except Exception:
+        log.error("Outlook First Line Silence: native line movement failed", exc_info=True)
+
+
 def _makeMoveByLineWrapper(original, direction):
     def script_moveByLine(self, gesture):
         try:
@@ -580,12 +614,23 @@ def _makeMoveByLineWrapper(original, direction):
             walk = False
         if not walk:
             return original(self, gesture)
+        if getattr(self, "_outlookFirstLineSilenceNativeLines", False):
+            log.debug("Outlook First Line Silence links: using native movement after RPC failure")
+            return _sendNativeLineGesture(gesture)
         try:
             if scriptHandler.isScriptWaiting():
                 return
             if _walkSegment(self, gesture, direction):
                 return
-        except Exception:
+        except Exception as error:
+            if _isRecoverableWordRpcError(error):
+                self._outlookFirstLineSilenceNativeLines = True
+                log.warning(
+                    "Outlook First Line Silence: Outlook's Word RPC server is unavailable; "
+                    "using native line movement for this document"
+                )
+                log.debug("Outlook Word RPC failure", exc_info=True)
+                return _sendNativeLineGesture(gesture)
             log.error("Outlook First Line Silence: could not walk Outlook line segments", exc_info=True)
         return original(self, gesture)
     script_moveByLine.__name__ = getattr(original, "__name__", "script_moveByLine")
@@ -1105,7 +1150,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             inputCore.decide_executeGesture.register(_onGesture)
             _gestureHandlerRegistered = True
             log.info(
-                "Outlook First Line Silence 1.0.17 loaded; links on their own line: %s"
+                "Outlook First Line Silence 1.0.18 loaded; links on their own line: %s"
                 % getLinksOnOwnLine()
             )
         except Exception:
